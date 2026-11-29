@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Living ASCII Portrait</title>
+<style>
+:root{color-scheme:dark;--bg:#0d0d0d;--ink:#f1efe9;--dim:#8a8780;--pad-t:env(safe-area-inset-top,0px);--pad-b:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;background:var(--bg);color:var(--ink);overflow:hidden;font-family:Georgia,"Times New Roman",serif}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block}
+.bar{position:fixed;left:0;right:0;bottom:0;display:flex;justify-content:space-between;align-items:flex-end;gap:12px;padding:16px 20px calc(16px + var(--pad-b))}
+.bar p{font-size:15px;line-height:1.4;color:var(--dim);max-width:30ch}
+.bar button{font:inherit;font-size:15px;color:var(--ink);background:transparent;border:1px solid var(--dim);border-radius:999px;padding:10px 18px;cursor:pointer}
+.bar button:hover{border-color:var(--ink)}
+.bar button:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+.top{position:fixed;top:0;left:0;padding:calc(16px + var(--pad-t)) 20px 0;font-size:15px;color:var(--dim)}
+input{display:none}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="A portrait built from moving text characters"></canvas>
+<div class="top">Living ASCII portrait</div>
+<div class="bar">
+  <p>Move your cursor through the face. Tap to scatter it.</p>
+  <button id="up" type="button">Use your photo</button>
+</div>
+<input id="file" type="file" accept="image/*">
+<script>
+(function(){
+var cv=document.getElementById('c'),ctx=cv.getContext('2d');
+var RAMP=" .,:;i1tfLCG08@",CH=RAMP.split(''),P=[],W,H,dpr,cell=8,mouse={x:-999,y:-999,down:0};
+var reduce=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function demoPortrait(){
+  var s=document.createElement('canvas');s.width=400;s.height=500;var g=s.getContext('2d');
+  g.fillStyle='#000';g.fillRect(0,0,400,500);
+  var sh=g.createLinearGradient(0,380,0,500);sh.addColorStop(0,'#bbb');sh.addColorStop(1,'#333');
+  g.fillStyle=sh;g.beginPath();g.moveTo(40,500);g.quadraticCurveTo(70,390,200,380);g.quadraticCurveTo(330,390,360,500);g.fill();
+  g.fillStyle='#999';g.fillRect(172,320,56,80);
+  var hair=g.createRadialGradient(200,220,60,200,230,200);hair.addColorStop(0,'#222');hair.addColorStop(1,'#777');
+  g.fillStyle=hair;g.beginPath();g.ellipse(200,230,138,190,0,0,7);g.fill();
+  var f=g.createRadialGradient(165,200,10,200,230,130);f.addColorStop(0,'#fff');f.addColorStop(.6,'#c8c8c8');f.addColorStop(1,'#555');
+  g.fillStyle=f;g.beginPath();g.ellipse(200,235,88,118,0,0,7);g.fill();
+  g.fillStyle='#111';g.beginPath();g.ellipse(168,215,16,7,0,0,7);g.ellipse(232,215,16,7,0,0,7);g.fill();
+  g.strokeStyle='#222';g.lineWidth=5;g.beginPath();g.moveTo(148,190);g.quadraticCurveTo(168,180,188,190);g.moveTo(212,190);g.quadraticCurveTo(232,180,252,190);g.stroke();
+  g.lineWidth=3;g.beginPath();g.moveTo(200,225);g.lineTo(194,268);g.quadraticCurveTo(200,274,208,268);g.stroke();
+  g.lineWidth=6;g.strokeStyle='#4a4a4a';g.beginPath();g.moveTo(170,305);g.quadraticCurveTo(200,322,230,305);g.stroke();
+  g.strokeStyle='rgba(0,0,0,.55)';g.lineWidth=2;
+  for(var i=0;i<46;i++){var a=Math.PI*(1.05+i/46*.9),r=95+Math.random()*40;g.beginPath();g.moveTo(200+Math.cos(a)*r*.9,230+Math.sin(a)*r*1.2);g.lineTo(200+Math.cos(a)*(r+60),230+Math.sin(a)*(r+90));g.stroke();}
+  return s;
+}
+
+function build(src){
+  var maxW=Math.min(W-24,(H-130)*0.8),boxW=Math.max(180,maxW),boxH=boxW*1.25;
+  var cols=Math.round(Math.min(230,boxW/(W<600?3:3.6)));
+  cell=boxW/cols;var cellH=cell*1.7,rows=Math.floor(boxH/cellH);
+  var t=document.createElement('canvas');t.width=cols;t.height=rows;var g=t.getContext('2d');
+  var sw=src.width,sh=src.height,ar=cols/(rows*1.7/1);
+  var cw=sw,chh=sw/(cols/rows*(cellH/cell)*0+boxW/boxH);
+  var tr=boxW/boxH;cw=sw;chh=sw/tr;if(chh>sh){chh=sh;cw=sh*tr}
+  g.drawImage(src,(sw-cw)/2,(sh-chh)/2,cw,chh,0,0,cols,rows);
+  var d=g.getImageData(0,0,cols,rows).data,ox=(W-cols*cell)/2,oy=(H-rows*cellH)/2-16;
+  P=[];
+  for(var y=0;y<rows;y++)for(var x=0;x<cols;x++){
+    var i=(y*cols+x)*4,l=(d[i]*.3+d[i+1]*.59+d[i+2]*.11)/255;
+    l=Math.min(1,Math.max(0,(l-.42)*2+.42));l=Math.pow(l,.8);
+    if(l<.05)continue;
+    var hx=ox+x*cell+cell/2,hy=oy+y*cellH+cellH/2;
+    P.push({hx:hx,hy:hy,x:Math.random()*W,y:Math.random()*H,vx:0,vy:0,l:l,c:CH[Math.min(CH.length-1,Math.floor(l*CH.length))],ph:Math.random()*6.28});
+  }
+  if(reduce)P.forEach(function(p){p.x=p.hx;p.y=p.hy});
+}
+
+function size(){
+  dpr=Math.min(2,window.devicePixelRatio||1);W=innerWidth;H=innerHeight;
+  cv.width=W*dpr;cv.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);
+  build(cur);
+}
+var cur=demoPortrait();
+size();addEventListener('resize',size);
+
+function pt(e){var r=cv.getBoundingClientRect();mouse.x=e.clientX-r.left;mouse.y=e.clientY-r.top}
+cv.addEventListener('pointermove',pt);
+cv.addEventListener('pointerdown',function(e){pt(e);P.forEach(function(p){var a=Math.random()*6.28,s=6+Math.random()*14;p.vx+=Math.cos(a)*s;p.vy+=Math.sin(a)*s})});
+cv.addEventListener('pointerleave',function(){mouse.x=mouse.y=-999});
+
+var t0=0;
+function frame(t){
+  ctx.fillStyle='#0d0d0d';ctx.fillRect(0,0,W,H);
+  ctx.font=Math.max(6,cell*1.6)+'px ui-monospace,Menlo,Consolas,monospace';
+  ctx.textAlign='center';ctx.textBaseline='middle';
+  var R=Math.max(50,cell*10),R2=R*R,sec=t/1000;
+  for(var i=0;i<P.length;i++){
+    var p=P[i],dx=p.x-mouse.x,dy=p.y-mouse.y,d2=dx*dx+dy*dy;
+    if(d2<R2&&d2>1){var d=Math.sqrt(d2),f=(1-d/R)*2.2;p.vx+=dx/d*f;p.vy+=dy/d*f}
+    p.vx+=(p.hx-p.x)*.035;p.vy+=(p.hy-p.y)*.035;
+    p.vx*=.86;p.vy*=.86;p.x+=p.vx;p.y+=p.vy;
+    var sh=.92+.08*Math.sin(sec*1.6+p.ph);
+    if(Math.random()<.004){p.c=CH[Math.max(1,Math.min(CH.length-1,Math.floor(p.l*CH.length)+(Math.random()<.5?-1:1)))]}
+    var a=Math.min(1,.3+p.l*.85)*sh;
+    ctx.fillStyle='rgba(241,239,233,'+a.toFixed(2)+')';
+    ctx.fillText(p.c,p.x,p.y+Math.sin(sec*.9+p.ph)*.6);
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+var file=document.getElementById('file');
+document.getElementById('up').addEventListener('click',function(){file.click()});
+file.addEventListener('change',function(){
+  var f=file.files&&file.files[0];if(!f)return;
+  var img=new Image(),u=URL.createObjectURL(f);
+  img.onload=function(){cur=img;build(cur);URL.revokeObjectURL(u)};
+  img.src=u;
+});
+})();
+</script>
+</body>
+</html>
